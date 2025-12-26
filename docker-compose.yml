@@ -1,0 +1,65 @@
+﻿# docker-compose.yml
+version: '3.8'
+
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:23.8
+    container_name: clickhouse-server
+    ports:
+      - "8123:8123"  # HTTP API
+      - "9000:9000"  # Native protocol
+      - "9363:9363"  # Prometheus metrics
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - ./data:/data:ro  # Монтируем данные
+    environment:
+      - CLICKHOUSE_DB=ozon_analytics
+      - CLICKHOUSE_USER=admin
+      - CLICKHOUSE_PASSWORD=admin
+    networks:
+      - analytics-net
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    networks:
+      - analytics-net
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_INSTALL_PLUGINS=vertamedia-clickhouse-datasource
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning
+    networks:
+      - analytics-net
+    depends_on:
+      - clickhouse
+      - prometheus
+
+networks:
+  analytics-net:
+    driver: bridge
+
+volumes:
+  clickhouse_data:
+  prometheus_data:
+  grafana_data:
